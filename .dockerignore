@@ -1,0 +1,7 @@
+frontend/
+.env
+.env.*
+!.env.example
+**/target/
+.git/
+**/node_modules/

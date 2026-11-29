@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: servico-b
+  config:
+    # Execução local: lê o .env da raiz do monorepo. No Docker/Render o arquivo não existe e vale a variável de ambiente.
+    import: optional:file:../.env[.properties]
+  data:
+    mongodb:
+      # Obrigatória e sem fallback para localhost: sem MONGODB_URI o serviço não sobe.
+      uri: ${MONGODB_URI}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  address: 0.0.0.0
+  port: ${PORT:8082}
+
+servicos:
+  servico-a-url: ${SERVICO_A_URL:http://localhost:8081}
+
+# Pior caso por chamada ao servico-a: 3 x 2s + 0,2s + 0,4s de espera = ~6,6s (abaixo do read-timeout do gateway).
+resiliencia:
+  connect-timeout: 2s
+  read-timeout: 2s
+  max-tentativas: 3
+  espera-inicial: 200ms
+  multiplicador: 2
+  cb-janela: 10
+  cb-taxa-falhas: 50
+  cb-tempo-aberto: 15s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always
+      # /actuator/health/liveness não depende do Mongo (use no health check do Render).
+      probes:
+        enabled: true

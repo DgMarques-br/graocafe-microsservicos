@@ -1,0 +1,32 @@
+# Sobe gateway, servico-a e servico-b. Sem MongoDB local: MONGODB_URI (Atlas) vem do .env.
+# Uso: copie .env.example para .env, preencha MONGODB_URI e rode `docker compose up --build`.
+x-servico: &servico
+  env_file: .env
+  restart: unless-stopped
+
+services:
+  servico-a:
+    <<: *servico
+    build: { context: ., dockerfile: servico-a/Dockerfile }
+    environment:
+      PORT: "8081"
+    ports: ["8081:8081"]
+
+  servico-b:
+    <<: *servico
+    build: { context: ., dockerfile: servico-b/Dockerfile }
+    environment:
+      PORT: "8082"
+      SERVICO_A_URL: http://servico-a:8081 # sobrepõe o localhost do .env
+    ports: ["8082:8082"]
+    depends_on: [servico-a]
+
+  gateway:
+    <<: *servico
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    environment:
+      PORT: "8080"
+      SERVICO_A_URL: http://servico-a:8081
+      SERVICO_B_URL: http://servico-b:8082
+    ports: ["8080:8080"]
+    depends_on: [servico-a, servico-b]

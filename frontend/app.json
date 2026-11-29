@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Grão Café",
+    "slug": "graocafe",
+    "version": "0.0.1",
+    "scheme": "graocafe",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "web": { "bundler": "metro", "output": "static", "lang": "pt-BR", "themeColor": "#F6F0E6", "description": "Grão Café: cardápio e pedidos do balcão." }
+  }
+}

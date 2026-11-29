@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: servico-a
+  config:
+    # Execução local: lê o .env da raiz do monorepo. No Docker/Render o arquivo não existe e vale a variável de ambiente.
+    import: optional:file:../.env[.properties]
+  data:
+    mongodb:
+      # Obrigatória e sem fallback para localhost: sem MONGODB_URI o serviço não sobe.
+      uri: ${MONGODB_URI}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  address: 0.0.0.0
+  port: ${PORT:8081}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always
+      # /actuator/health/liveness não depende do Mongo (use no health check do Render).
+      probes:
+        enabled: true
