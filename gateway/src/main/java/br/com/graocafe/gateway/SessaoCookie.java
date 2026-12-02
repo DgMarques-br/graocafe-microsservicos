@@ -31,8 +31,11 @@ final class SessaoCookie {
 
   /** Grava o cookie da sessão, substituindo um Set-Cookie emitido antes na mesma resposta. */
   static void emitir(Sessao sessao, Clock relogio, HttpServletRequest req, HttpServletResponse res) {
-    Duration idade = Duration.between(relogio.instant(), sessao.expiraEm());
-    res.setHeader(HttpHeaders.SET_COOKIE, montar(sessao.token(), idade.isNegative() ? Duration.ZERO : idade, req));
+    Duration restante = Duration.between(relogio.instant(), sessao.expiraEm());
+    // Arredonda para cima: entre criar a sessão e emitir o cookie passam microssegundos, e o
+    // Max-Age (em segundos inteiros) sairia 1799 em vez de 1800.
+    long segundos = restante.getSeconds() + (restante.getNano() > 0 ? 1 : 0);
+    res.setHeader(HttpHeaders.SET_COOKIE, montar(sessao.token(), Duration.ofSeconds(Math.max(0, segundos)), req));
   }
 
   /** HTTPS (direto ou via proxy do Render) -> SameSite=None; Secure. HTTP local -> Lax. */
