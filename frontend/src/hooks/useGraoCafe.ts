@@ -7,7 +7,7 @@ import { useSessao } from './useSessao'
 
 /** Estado e ações da tela inicial (só montada com atendente logado). A UI só compõe. */
 export function useGraoCafe() {
-  const { recarregar: recarregarSessao } = useSessao()
+  const { sessaoPerdida } = useSessao()
   const [itens, setItens] = useState<Item[]>([])
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [cache, setCache] = useState({ itens: false, pedidos: false })
@@ -18,10 +18,10 @@ export function useGraoCafe() {
   // 401 -> sessão expirou: reconsulta o gateway e a rota protegida leva ao login.
   // 503 -> alerta de indisponibilidade; demais erros -> mensagem simples.
   const tratar = useCallback((e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) void recarregarSessao()
+    if (e instanceof ApiError && e.status === 401) void sessaoPerdida()
     else if (e instanceof ApiError && e.status === 503) setIndisponivel(e.message)
     else setErro(e instanceof Error ? e.message : 'Erro inesperado. Tente novamente.')
-  }, [recarregarSessao])
+  }, [sessaoPerdida])
 
   const carregar = useCallback(async () => {
     setCarregando(true)

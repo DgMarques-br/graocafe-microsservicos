@@ -11,10 +11,16 @@ type EstadoSessao = {
   entrar: (nome: string, pin: string) => Promise<boolean>
   sair: () => Promise<void>
   recarregar: () => Promise<void>
+  /** Uma escrita voltou 401: reconsulta a sessão e explica no login por que saiu. */
+  sessaoPerdida: () => Promise<void>
   limparErro: () => void
 }
 
 const Contexto = createContext<EstadoSessao | null>(null)
+
+const COOKIE_BLOQUEADO =
+  'O PIN foi aceito, mas o navegador não guardou o cookie de sessão (bloqueio de cookies de terceiros). ' +
+  'Sem ele, cadastrar ou excluir seria recusado. Permita cookies de terceiros para este site ou use o Chrome fora da janela anônima.'
 
 /** Fonte única da sessão do balcão (cookie HttpOnly graocafe_session, emitido pelo gateway). */
 export function SessaoProvider({ children }: { children: ReactNode }) {
@@ -40,7 +46,15 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const entrar = useCallback(async (nome: string, pin: string) => {
     setErro(null)
     try {
-      setSessao((await sessaoService.login(nome, pin)).data)
+      await sessaoService.login(nome, pin)
+      // Confere se o cookie voltou na requisição seguinte: se o navegador o bloqueou, o gateway
+      // nos vê como visitante e toda escrita seria 401. Melhor avisar agora do que deixar entrar.
+      const conferida = (await sessaoService.atual()).data
+      setSessao(conferida)
+      if (!conferida.autenticado) {
+        setErro(COOKIE_BLOQUEADO)
+        return false
+      }
       return true
     } catch (e) {
       setErro(e instanceof ApiError && e.status === 401 ? 'PIN do balcão inválido.' : e instanceof Error ? e.message : 'Erro inesperado.')
@@ -57,9 +71,14 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const sessaoPerdida = useCallback(async () => {
+    await recarregar()
+    setErro('Sua sessão de atendente não foi reconhecida pelo gateway (expirou, o gateway reiniciou ou o navegador bloqueou o cookie). Entre novamente.')
+  }, [recarregar])
+
   const valor = useMemo(
-    () => ({ sessao, verificando, erro, entrar, sair, recarregar, limparErro: () => setErro(null) }),
-    [sessao, verificando, erro, entrar, sair, recarregar],
+    () => ({ sessao, verificando, erro, entrar, sair, recarregar, sessaoPerdida, limparErro: () => setErro(null) }),
+    [sessao, verificando, erro, entrar, sair, recarregar, sessaoPerdida],
   )
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
 }
