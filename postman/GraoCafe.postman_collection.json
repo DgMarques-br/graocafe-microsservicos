@@ -1,0 +1,1413 @@
+{
+  "info": {
+    "_postman_id": "9f78ee76-b82b-42ea-ba31-cf2f814b09ff",
+    "name": "Grão Café — Microsserviços",
+    "description": "Testa gateway, cardápio (servico-a), pedidos (servico-b), o ciclo de vida do cookie `graocafe_session` e a resiliência.\n\n**Como usar**\n1. Importe esta coleção e os dois environments da pasta `postman/environments`.\n2. Selecione **Grão Café — Local** ou **Grão Café — Produção** (preencha as URLs e o `atendentePin` neste último).\n3. Rode a coleção inteira no Runner, na ordem. As pastas dependem das anteriores (`itemId`, `pedidoId`, tokens).\n\n**Cookie**: o Postman guarda o `graocafe_session` no cookie jar e o reenvia sozinho, como o navegador faz.\nPara ver a emissão no primeiro acesso, apague o cookie em *Cookies → Manage Cookies* e envie `01/1`.\n\n**Resiliência**: a pasta 04 só roda com `servicoAForaDoAr=true`; veja a descrição dela.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "itemId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "itemIndisponivelId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pedidoId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenVisitante",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "tokenAtendente",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 - Saúde",
+      "description": "Acorda e confere os três serviços (no Render, o primeiro acesso leva ~50s).",
+      "item": [
+        {
+          "name": "Gateway — health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/actuator/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serviço A (cardápio) — health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{servicoAUrl}}/actuator/health",
+              "host": [
+                "{{servicoAUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serviço B (pedidos) — health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{servicoBUrl}}/actuator/health",
+              "host": [
+                "{{servicoBUrl}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('status UP', () => pm.expect(pm.response.json().status).to.eql('UP'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 - Sessão (cookie graocafe_session)",
+      "description": "Ciclo de vida do cookie: visitante no primeiro acesso, rotação no login e no logout.\nAtributos: `HttpOnly; Path=/` sempre; `Secure; SameSite=None` em HTTPS e `SameSite=Lax` em HTTP local.",
+      "item": [
+        {
+          "name": "1. Primeiro acesso — sessão de visitante",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao"
+              ]
+            },
+            "description": "Sem cookie, o gateway cria uma sessão de visitante e responde com Set-Cookie. Com cookie válido, só devolve a sessão atual."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "const s = pm.response.json();",
+                  "pm.test('Corpo traz tipo, autenticado e expiraEm', () => {",
+                  "  pm.expect(s.tipo).to.be.oneOf(['VISITANTE', 'ATENDENTE']);",
+                  "  pm.expect(s.autenticado).to.be.a('boolean');",
+                  "  pm.expect(s.expiraEm).to.be.a('string');",
+                  "});",
+                  "if (setCookie) {",
+                  "  const https = pm.request.url.protocol === 'https';",
+                  "  pm.test('Cookie novo é de visitante', () => pm.expect(s.tipo).to.eql('VISITANTE'));",
+                  "  pm.test('Cookie HttpOnly e Path=/', () => {",
+                  "    pm.expect(setCookie).to.include('HttpOnly');",
+                  "    pm.expect(setCookie).to.include('Path=/');",
+                  "  });",
+                  "  pm.test(https ? 'HTTPS: Secure e SameSite=None' : 'HTTP: SameSite=Lax', () => {",
+                  "    if (https) { pm.expect(setCookie).to.include('Secure'); pm.expect(setCookie).to.include('SameSite=None'); }",
+                  "    else pm.expect(setCookie).to.include('SameSite=Lax');",
+                  "  });",
+                  "} else {",
+                  "  console.log('Sem Set-Cookie: já havia uma sessão válida no cookie jar.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Logout — garante visitante e rotaciona",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao",
+                "logout"
+              ]
+            },
+            "description": "Descarta a sessão atual (qualquer que seja) e emite um token novo de visitante."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "const s = pm.response.json();",
+                  "pm.test('Agora é visitante', () => {",
+                  "  pm.expect(s.tipo).to.eql('VISITANTE');",
+                  "  pm.expect(s.autenticado).to.eql(false);",
+                  "});",
+                  "pm.test('Novo cookie emitido', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('tokenVisitante', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Visitante tenta criar item — 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            },
+            "description": "POST/PUT/DELETE em /api/itens e /api/pedidos exigem sessão de atendente. GET continua livre.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Cappuccino Postman\",\n  \"descricao\": \"Criado pela coleção Postman\",\n  \"categoria\": \"BEBIDA\",\n  \"preco\": 12.5,\n  \"disponivel\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "pm.test('ProblemDetail \"Login necessário\"', () => pm.expect(pm.response.json().title).to.eql('Login necessário'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Login com PIN errado — 401 sem rotação",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"{{atendenteNome}}\",\n  \"pin\": \"pin-errado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "pm.test('Mensagem de PIN inválido', () => pm.expect(pm.response.json().erro).to.eql('PIN do balcão inválido.'));",
+                  "pm.test('Cookie não muda em tentativa falha', () => pm.expect(token).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Login sem nome — 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"   \",\n  \"pin\": \"{{atendentePin}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Login do atendente — rotaciona o token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao",
+                "login"
+              ]
+            },
+            "description": "PIN = variável ATENDENTE_SENHA do gateway (padrão local 1234). O token de visitante é descartado e outro é emitido.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"{{atendenteNome}}\",\n  \"pin\": \"{{atendentePin}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "const s = pm.response.json();",
+                  "pm.test('Sessão de atendente', () => {",
+                  "  pm.expect(s.tipo).to.eql('ATENDENTE');",
+                  "  pm.expect(s.autenticado).to.eql(true);",
+                  "  pm.expect(s.nome).to.eql(pm.environment.get('atendenteNome'));",
+                  "});",
+                  "pm.test('Token rotacionado (diferente do de visitante)', () => {",
+                  "  pm.expect(token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(token).to.not.eql(pm.collectionVariables.get('tokenVisitante'));",
+                  "});",
+                  "pm.collectionVariables.set('tokenAtendente', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Sessão atual — atendente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "pm.test('Autenticado como atendente', () => pm.expect(pm.response.json().autenticado).to.eql(true));",
+                  "pm.test('Sessão válida não reemite cookie', () => pm.expect(token).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Cardápio (servico-a via gateway)",
+      "description": "CRUD de itens. Requer a pasta 01 (atendente logado) para as escritas.",
+      "item": [
+        {
+          "name": "Listar itens",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Lista de itens', () => pm.expect(pm.response.json()).to.be.an('array'));",
+                  "if (pm.response.headers.get('X-Fallback')) console.log('Resposta veio do cache do gateway (X-Fallback: cache).');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar item disponível — 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Cappuccino Postman\",\n  \"descricao\": \"Criado pela coleção Postman\",\n  \"categoria\": \"BEBIDA\",\n  \"preco\": 12.5,\n  \"disponivel\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const i = pm.response.json();",
+                  "pm.test('Item com id gerado', () => {",
+                  "  pm.expect(i.id).to.be.a('string').and.not.empty;",
+                  "  pm.expect(i.preco).to.eql(12.5);",
+                  "  pm.expect(i.disponivel).to.eql(true);",
+                  "});",
+                  "pm.collectionVariables.set('itemId', i.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar item indisponível — 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Pão de queijo (esgotado)\",\n  \"descricao\": \"Criado pela coleção Postman\",\n  \"categoria\": \"COMIDA\",\n  \"preco\": 7,\n  \"disponivel\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('itemIndisponivelId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Criar item inválido — 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            },
+            "description": "Bean Validation do servico-a: nome obrigatório, categoria obrigatória, preço mínimo 0.01.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"\",\n  \"preco\": 0,\n  \"disponivel\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar item por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Mesmo id', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('itemId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atualizar item (preço 13.00)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Cappuccino Postman\",\n  \"descricao\": \"Criado pela coleção Postman\",\n  \"categoria\": \"BEBIDA\",\n  \"preco\": 13,\n  \"disponivel\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Preço atualizado', () => pm.expect(pm.response.json().preco).to.eql(13));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar item inexistente — 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/id-inexistente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "id-inexistente"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Pedidos (servico-b → servico-a)",
+      "description": "O servico-b confirma item, disponibilidade e preço no servico-a antes de gravar. O preço nunca vem do cliente.",
+      "item": [
+        {
+          "name": "Criar pedido — 201 com preço do cardápio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test('Preço confirmado no servico-a', () => {",
+                  "  pm.expect(p.precoUnitario).to.eql(13);",
+                  "  pm.expect(p.total).to.eql(26);",
+                  "  pm.expect(p.nomeItem).to.eql('Cappuccino Postman');",
+                  "  pm.expect(p.criadoEm).to.be.a('string');",
+                  "});",
+                  "pm.collectionVariables.set('pedidoId', p.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Contém o pedido criado', () => {",
+                  "  const ids = pm.response.json().map((p) => p.id);",
+                  "  pm.expect(ids).to.include(pm.collectionVariables.get('pedidoId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar pedido por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Atualizar pedido (quantidade 3)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Total recalculado', () => pm.expect(pm.response.json().total).to.eql(39));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido de item inexistente — 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"id-inexistente\",\n  \"quantidade\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido de item indisponível — 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemIndisponivelId}}\",\n  \"quantidade\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 422', () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedido com quantidade inválida — 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "description": "Quantidade aceita: 1 a 50.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remover pedido — 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar pedido removido — 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Resiliência (roteiro manual)",
+      "description": "Estas requisições só rodam com `servicoAForaDoAr=true` no environment (senão são puladas).\n\n1. Rode as pastas 01 e 02 com tudo no ar (o gateway guarda o cardápio em cache por até 10 min).\n2. Derrube o servico-a: local, pare o processo ou `docker compose stop servico-a`; no Render, *Settings → Suspend Service*.\n3. Mude `servicoAForaDoAr` para `true` e envie as requisições abaixo.\n4. **Circuit breaker**: envie a requisição 2 várias vezes seguidas; depois de abrir, a falha vem na hora, sem esperar timeout. Ele tenta fechar após 15s.\n5. Suba o servico-a de novo e volte `servicoAForaDoAr` para `false`.",
+      "item": [
+        {
+          "name": "1. Cardápio com servico-a fora — cache ou 503",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('servicoAForaDoAr') !== 'true') {",
+                  "  console.log('Pulado: defina servicoAForaDoAr=true no environment depois de derrubar o servico-a.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Fallback seguro: 200 do cache ou 503', () => pm.expect(pm.response.code).to.be.oneOf([200, 503]));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Cache sinalizado com X-Fallback: cache', () => {",
+                  "    pm.expect(pm.response.headers.get('X-Fallback')).to.eql('cache');",
+                  "    pm.expect(pm.response.headers.get('X-Fallback-Cached-At')).to.be.a('string');",
+                  "  });",
+                  "} else {",
+                  "  pm.test('503 com corpo JSON explicativo', () => pm.expect(pm.response.json().detail).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Pedido com servico-a fora — 503, nada gravado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.environment.get('servicoAForaDoAr') !== 'true') {",
+                  "  console.log('Pulado: defina servicoAForaDoAr=true no environment depois de derrubar o servico-a.');",
+                  "  pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 503', () => pm.response.to.have.status(503));",
+                  "pm.test('Explica a indisponibilidade', () => pm.expect(pm.response.json().detail).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 - Direto nos microsserviços (sem gateway)",
+      "description": "Somente leitura, para comparar com as respostas via gateway. Os microsserviços não conhecem o cookie de sessão.",
+      "item": [
+        {
+          "name": "Serviço A — listar itens",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{servicoAUrl}}/itens",
+              "host": [
+                "{{servicoAUrl}}"
+              ],
+              "path": [
+                "itens"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serviço A — buscar item",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{servicoAUrl}}/itens/{{itemId}}",
+              "host": [
+                "{{servicoAUrl}}"
+              ],
+              "path": [
+                "itens",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Serviço B — listar pedidos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{servicoBUrl}}/pedidos",
+              "host": [
+                "{{servicoBUrl}}"
+              ],
+              "path": [
+                "pedidos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 - Limpeza e logout",
+      "description": "Apaga os itens de teste e encerra a sessão (com rotação).",
+      "item": [
+        {
+          "name": "Remover item — 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remover item indisponível — 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemIndisponivelId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemIndisponivelId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Logout — rotaciona para visitante",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/sessao/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "sessao",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const setCookie = pm.response.headers.all()",
+                  "  .filter((h) => h.key.toLowerCase() === 'set-cookie')",
+                  "  .map((h) => h.value)",
+                  "  .find((v) => v.startsWith('graocafe_session='));",
+                  "const token = setCookie ? setCookie.split(';')[0].split('=')[1] : null;",
+                  "pm.test('Voltou a visitante', () => pm.expect(pm.response.json().autenticado).to.eql(false));",
+                  "pm.test('Token rotacionado', () => {",
+                  "  pm.expect(token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(token).to.not.eql(pm.collectionVariables.get('tokenAtendente'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Escrita após logout — 401",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

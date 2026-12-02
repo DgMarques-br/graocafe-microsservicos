@@ -29,9 +29,9 @@ Branch principal: `main` (CI/CD dispara em push nela).
 
 Testes: controllers com `@WebMvcTest` + `@Import(Service)` + `@MockitoBean` da porta do domínio; `HealthTest` mocka o `*MongoRepository` com a autoconfiguração do Mongo desligada.
 
-**`gateway`** continua enxuto e sem camadas: proxy com resiliência, `SessaoController` (cookie `graocafe_session`) e CORS.
+**`gateway`** continua enxuto e sem camadas: proxy com resiliência, CORS e sessão. `SessaoFilter` emite o cookie `graocafe_session` de visitante no primeiro acesso a `/api/**`; `SessaoController` faz login (`ATENDENTE_SENHA`) e logout, sempre rotacionando o token; `SessaoStore` guarda as sessões em memória (validade + teto). O `ProxyController` devolve `401` para `POST/PUT/DELETE` sem sessão de atendente (dentro do MVC, para o 401 sair com CORS).
 
-**`frontend/`** (Expo): `app/` só compõe telas (`index.tsx`, `+html.tsx`); `src/types/` modelos; `src/services/` chamadas HTTP ao gateway (único `fetch` em `http.ts`, sempre `credentials: 'include'`); `src/hooks/` estado e ações da tela; `src/components/` componentes visuais reutilizáveis; `src/theme.ts` e `src/format.ts` tokens de design e formatação (`Intl`).
+**`frontend/`** (Expo): `app/` só compõe telas (`login.tsx`, `index.tsx` protegida, `_layout.tsx` com o `SessaoProvider`); `src/hooks/useSessao.tsx` é a fonte única da sessão; `src/types/` modelos; `src/services/` chamadas HTTP ao gateway (único `fetch` em `http.ts`, sempre `credentials: 'include'`); `src/hooks/` estado e ações da tela; `src/components/` componentes visuais reutilizáveis; `src/theme.ts` e `src/format.ts` tokens de design e formatação (`Intl`).
 
 ## Regras inegociáveis
 

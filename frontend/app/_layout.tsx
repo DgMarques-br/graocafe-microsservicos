@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
+import { SessaoProvider } from '../src/hooks/useSessao'
 
 // CSS global só da web: foco visível, transições curtas e respeito a "reduzir movimento".
 const css = `
@@ -19,9 +20,9 @@ export default function Layout() {
   }, [])
 
   return (
-    <>
+    <SessaoProvider>
       {Platform.OS === 'web' && <style dangerouslySetInnerHTML={{ __html: css }} />}
       <Stack screenOptions={{ headerShown: false }} />
-    </>
+    </SessaoProvider>
   )
 }

@@ -11,10 +11,12 @@ type Props = {
   variante?: Variante
   disabled?: boolean
   carregando?: boolean
+  /** Texto enquanto `carregando`. */
+  labelCarregando?: string
 }
 
 /** Botão em pílula. `contorno` é o secundário para faixas escuras. */
-export function Button({ label, onPress, variante = 'primario', disabled, carregando }: Props) {
+export function Button({ label, onPress, variante = 'primario', disabled, carregando, labelCarregando = 'Salvando…' }: Props) {
   const bloqueado = disabled || carregando
   return (
     <Pressable
@@ -27,7 +29,7 @@ export function Button({ label, onPress, variante = 'primario', disabled, carreg
         return [st.base, st[variante], hovered && st[`${variante}Hover` as const], pressed && st.pressed, bloqueado && st.off]
       }}
     >
-      <Text style={[st.txt, st[`${variante}Txt` as const]]}>{carregando ? 'Salvando…' : label}</Text>
+      <Text style={[st.txt, st[`${variante}Txt` as const]]}>{carregando ? labelCarregando : label}</Text>
     </Pressable>
   )
 }

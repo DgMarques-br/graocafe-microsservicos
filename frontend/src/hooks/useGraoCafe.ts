@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { cardapioService } from '../services/cardapioService'
 import { ApiError } from '../services/http'
 import { pedidosService } from '../services/pedidosService'
-import { sessaoService } from '../services/sessaoService'
 import type { Item, NovoItem, NovoPedido, Pedido } from '../types'
+import { useSessao } from './useSessao'
 
-/** Estado e ações da tela inicial. A UI só compõe; as regras de resiliência visual ficam aqui. */
+/** Estado e ações da tela inicial (só montada com atendente logado). A UI só compõe. */
 export function useGraoCafe() {
-  const [atendente, setAtendente] = useState<string | null>(null)
+  const { recarregar: recarregarSessao } = useSessao()
   const [itens, setItens] = useState<Item[]>([])
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [cache, setCache] = useState({ itens: false, pedidos: false })
@@ -15,11 +15,13 @@ export function useGraoCafe() {
   const [indisponivel, setIndisponivel] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
+  // 401 -> sessão expirou: reconsulta o gateway e a rota protegida leva ao login.
   // 503 -> alerta de indisponibilidade; demais erros -> mensagem simples.
   const tratar = useCallback((e: unknown) => {
-    if (e instanceof ApiError && e.status === 503) setIndisponivel(e.message)
+    if (e instanceof ApiError && e.status === 401) void recarregarSessao()
+    else if (e instanceof ApiError && e.status === 503) setIndisponivel(e.message)
     else setErro(e instanceof Error ? e.message : 'Erro inesperado. Tente novamente.')
-  }, [])
+  }, [recarregarSessao])
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -37,7 +39,6 @@ export function useGraoCafe() {
   }, [tratar])
 
   useEffect(() => {
-    sessaoService.atual().then((r) => setAtendente(r.data.nome)).catch(() => setAtendente(null))
     void carregar()
   }, [carregar])
 
@@ -57,13 +58,10 @@ export function useGraoCafe() {
   )
 
   return {
-    atendente, itens, pedidos, cache, carregando, indisponivel, erro,
+    itens, pedidos, cache, carregando, indisponivel, erro,
     recarregar: carregar,
     fecharErro: () => setErro(null),
     avisar: (msg: string) => setErro(msg),
-    iniciarSessao: (nome: string) =>
-      executar(async () => setAtendente((await sessaoService.iniciar(nome)).data.nome), false),
-    encerrarSessao: () => executar(async () => { await sessaoService.encerrar(); setAtendente(null) }, false),
     criarItem: (i: NovoItem) => executar(() => cardapioService.criar(i)),
     criarPedido: (p: NovoPedido) => executar(() => pedidosService.criar(p)),
   }

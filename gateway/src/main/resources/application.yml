@@ -22,6 +22,15 @@ cors:
   # Lista separada por vírgula.
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
+sessao:
+  # Cookie graocafe_session: emitido como visitante no primeiro acesso; rotacionado no login e no logout.
+  ttl-visitante: 30m
+  ttl-atendente: 8h
+  # Teto de sessões em memória (cabe folgado no heap de 256MB).
+  max-sessoes: 5000
+  # PIN compartilhado do balcão. O padrão 1234 serve só para execução local e testes.
+  senha: ${ATENDENTE_SENHA:1234}
+
 gateway:
   # Idade máxima de uma resposta em cache para servir como fallback (sempre com header X-Fallback: cache).
   cache-ttl: 10m

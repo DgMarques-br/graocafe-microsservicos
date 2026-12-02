@@ -22,7 +22,13 @@ export type Pedido = {
 }
 export type NovoPedido = { cliente: string; itemId: string; quantidade: number }
 
-export type Sessao = { nome: string }
+/** Sessão do cookie graocafe_session: visitante desde o primeiro acesso, atendente após o login. */
+export type Sessao = {
+  tipo: 'VISITANTE' | 'ATENDENTE'
+  autenticado: boolean
+  nome: string | null
+  expiraEm: string
+}
 
 /** Resposta do gateway; `cache` = veio com X-Fallback: cache. */
 export type Resposta<T> = { data: T; cache: boolean }
