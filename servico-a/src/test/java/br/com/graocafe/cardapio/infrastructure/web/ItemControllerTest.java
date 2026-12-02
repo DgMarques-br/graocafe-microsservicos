@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -68,5 +69,23 @@ class ItemControllerTest {
     mvc.perform(post("/itens").contentType(MediaType.APPLICATION_JSON).content(ESPRESSO))
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.title").value("Banco de dados indisponível"));
+  }
+
+  @Test
+  void removeItem() throws Exception {
+    when(repositorio.existsById("1")).thenReturn(true);
+
+    mvc.perform(delete("/itens/1")).andExpect(status().isNoContent());
+
+    verify(repositorio).deleteById("1");
+  }
+
+  @Test
+  void removerItemInexistenteRetorna404() throws Exception {
+    when(repositorio.existsById("x")).thenReturn(false);
+
+    mvc.perform(delete("/itens/x")).andExpect(status().isNotFound());
+
+    verify(repositorio, never()).deleteById(any());
   }
 }

@@ -21,10 +21,10 @@ Branch principal: `main` (CI/CD dispara em push nela).
 
 | Camada | Conteúdo |
 |--------|----------|
-| `domain/` | Entidades puras (records sem Spring/Mongo), exceções de negócio e **portas de saída** (`ItemRepository`; `PedidoRepository` e `CardapioPort`). |
-| `application/` | Casos de uso (`ItemService`, `PedidoService`) que orquestram o domínio. Pedido nunca é criado se `CardapioPort` não confirmar o item. |
+| `domain/` | Entidades puras (records sem Spring/Mongo), exceções de negócio e **portas de saída** (`ItemRepository`; `PedidoRepository` e `CardapioPort`). `Pedido` tem uma lista de `ItemPedido` (nome e preço confirmados); a entrada é uma lista de `ItemSolicitado` (item + quantidade). |
+| `application/` | Casos de uso (`ItemService`, `PedidoService`) que orquestram o domínio. Pedido nunca é criado se `CardapioPort` não confirmar **todos** os itens. |
 | `infrastructure/web/` | Controllers REST, DTOs de entrada com Bean Validation (`ItemRequest`, `PedidoRequest`) e `@RestControllerAdvice` (exceção de domínio → HTTP; falha do Mongo → 503). |
-| `infrastructure/persistence/` | `*Document` (`@Document`), `*MongoRepository` (Spring Data), adaptador `*RepositoryMongo` que implementa a porta do domínio, `MongoConfig`. |
+| `infrastructure/persistence/` | `*Document` (`@Document`), `*MongoRepository` (Spring Data), adaptador `*RepositoryMongo` que implementa a porta do domínio, `MongoConfig`. `PedidoDocument` ainda lê pedidos antigos de um item só (campos `itemId`/`quantidade` no topo). |
 | `infrastructure/client/` (só `servico-b`) | `ServicoAClient` (implementa `CardapioPort`), `ChamadaResiliente` (Resilience4j: retry + circuit breaker), timeouts, `ResilienciaProperties`. |
 
 Testes: controllers com `@WebMvcTest` + `@Import(Service)` + `@MockitoBean` da porta do domínio; `HealthTest` mocka o `*MongoRepository` com a autoconfiguração do Mongo desligada.

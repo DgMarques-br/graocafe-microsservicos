@@ -40,12 +40,12 @@ public class PedidoController {
   @PostMapping
   @ResponseStatus(CREATED)
   public Pedido criar(@Valid @RequestBody PedidoRequest p) {
-    return pedidos.criar(p.cliente(), p.itemId(), p.quantidade());
+    return pedidos.criar(p.cliente(), p.paraDominio());
   }
 
   @PutMapping("/{id}")
   public Pedido atualizar(@PathVariable String id, @Valid @RequestBody PedidoRequest p) {
-    return pedidos.atualizar(id, p.cliente(), p.itemId(), p.quantidade());
+    return pedidos.atualizar(id, p.cliente(), p.paraDominio());
   }
 
   @DeleteMapping("/{id}")

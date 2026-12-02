@@ -59,7 +59,7 @@ A dependência aponta sempre para dentro: `infrastructure` → `application` →
 | Camada | Conteúdo |
 |--------|----------|
 | `domain/` | Entidades puras (`records`), exceções de negócio e portas de saída (`ItemRepository`, `PedidoRepository`, `CardapioPort`). Sem dependências de Spring ou MongoDB. |
-| `application/` | Casos de uso (`ItemService`, `PedidoService`). Um pedido só é criado se `CardapioPort` confirmar a existência e o preço do item. |
+| `application/` | Casos de uso (`ItemService`, `PedidoService`). Um pedido (com um ou mais itens) só é criado se `CardapioPort` confirmar a existência, a disponibilidade e o preço de todos os itens. |
 | `infrastructure/web/` | Controllers REST, DTOs com Bean Validation e `@RestControllerAdvice` (exceção de domínio → status HTTP; falha do Mongo → `503`). |
 | `infrastructure/persistence/` | `*Document`, repositórios Spring Data e adaptadores que implementam as portas do domínio. |
 | `infrastructure/client/` (`servico-b`) | `ServicoAClient` (implementa `CardapioPort`) com timeouts, retry e circuit breaker. |
@@ -180,11 +180,19 @@ cd frontend && npx tsc --noEmit
 | `POST` | `/api/sessao/logout` | Encerra e emite novo cookie de visitante |
 | `GET` / `POST`* | `/api/itens` | Lista e cadastra itens do cardápio |
 | `GET` / `PUT`* / `DELETE`* | `/api/itens/{id}` | Consulta, atualiza e remove um item do cardápio |
-| `GET` / `POST`* | `/api/pedidos` | Lista e cria pedidos validados no cardápio |
-| `GET` / `PUT`* / `DELETE`* | `/api/pedidos/{id}` | Consulta, atualiza e remove um pedido |
+| `GET` / `POST`* | `/api/pedidos` | Lista e cria pedidos com um ou mais itens, validados no cardápio |
+| `GET` / `PUT`* / `DELETE`* | `/api/pedidos/{id}` | Consulta, atualiza e exclui um pedido |
 | `GET` | `/actuator/health` | Verifica a saúde do gateway |
 
 \* Exige sessão de atendente; visitante recebe `401`.
+
+Corpo de `POST`/`PUT /api/pedidos`:
+
+```json
+{ "cliente": "Ana", "itens": [ { "itemId": "…", "quantidade": 2 }, { "itemId": "…", "quantidade": 1 } ] }
+```
+
+De 1 a 20 itens, quantidade de 1 a 50 por item; o mesmo item repetido vira uma linha só. O `servico-b` confirma **cada** item no `servico-a` (existência, disponibilidade e preço): se qualquer um falhar, o pedido inteiro é recusado (`422` ou `503`) e nada é gravado. A resposta traz `itens[]` com `nomeItem`, `precoUnitario` e `subtotal`, e o `total`. Pedidos antigos, gravados com um item só, continuam sendo lidos no formato novo.
 
 ## Coleção Postman
 
@@ -194,11 +202,11 @@ Pasta [`postman/`](postman/): `GraoCafe.postman_collection.json` e os environmen
 |-------|----------|
 | `00 - Saúde` | `/actuator/health` do gateway e dos dois serviços |
 | `01 - Sessão` | Primeiro acesso (visitante e atributos do cookie), logout, escrita de visitante `401`, PIN errado `401` sem rotação, login com rotação do token |
-| `02 - Cardápio` | CRUD de itens, `400` de validação, `404` |
-| `03 - Pedidos` | CRUD de pedidos com preço confirmado no `servico-a`, `422` (item inexistente/indisponível), `400`, `404` |
+| `02 - Cardápio` | Cadastro de bebida, comida e item indisponível, consulta, atualização, `400` e `404` |
+| `03 - Pedidos` | Pedido com vários itens (subtotais e total), item repetido, atualização, `422` quando um item é inválido (pedido inteiro recusado), `400`, exclusão `204` e `404` |
 | `04 - Resiliência` | Roteiro manual: derrube o `servico-a`, defina `servicoAForaDoAr=true` e veja `X-Fallback: cache` / `503` e o circuit breaker |
 | `05 - Direto nos microsserviços` | Leituras sem passar pelo gateway |
-| `06 - Limpeza e logout` | Remove os itens de teste e encerra a sessão (rotação) |
+| `06 - Exclusão de itens e logout` | Exclui os itens de teste (`204`, depois `404`) e encerra a sessão (rotação) |
 
 Rode a coleção inteira no Runner, na ordem: as pastas guardam `itemId`, `pedidoId` e os tokens para as seguintes.
 
@@ -211,7 +219,7 @@ Rode a coleção inteira no Runner, na ordem: as pastas guardam `itemId`, `pedid
 2. **Abrir o frontend:** Acesse https://graocafe-microsservicos-frontend.vercel.app no Chrome.
 3. **Demonstrar sessão HttpOnly e rotação:** Abra o `F12` **antes** e recarregue a página (`F5`): o cookie é do domínio do gateway (Render), não da Vercel, e o Chrome só o lista para a página depois de ver as requisições com o DevTools aberto. Em **Application** → **Cookies** → domínio do frontend (ou em **Network** → `sessao` → aba **Cookies**), mostre o `graocafe_session` com `HttpOnly`, `Secure` e `SameSite=None` e anote o valor. Entre com seu nome e o PIN do balcão: o valor do cookie muda (rotação). No **Console**, execute `document.cookie` para comprovar que o JavaScript não lê o token.
 4. **Persistência no Cardápio (`servico-a`):** Cadastre um item no cardápio e exiba o documento gravado na coleção `cardapio` no MongoDB Atlas.
-5. **Validação entre microsserviços (`servico-b` → `servico-a`):** Crie um pedido usando o item cadastrado, destaque o selo **Confirmado no cardápio** e exiba o documento na coleção `pedidos` no Atlas.
+5. **Validação entre microsserviços (`servico-b` → `servico-a`):** Monte um pedido com mais de um item (use os botões `−`/`+` de cada bebida ou comida), destaque o selo **Confirmado no cardápio** e exiba o documento na coleção `pedidos` no Atlas.
 6. **Inspecionar tráfego:** Na aba **Network** (`F12`), mostre as chamadas passando exclusivamente pelo `graocafe-gateway` com envio de `Cookie` e headers de CORS.
 7. **Simular queda e fallback:** No painel do Render, abra o `graocafe-servico-a` → **Settings** → **Suspend Service**:
    - Recarregue o cardápio: os itens continuam visíveis via cache com o header `X-Fallback: cache` na aba Network.

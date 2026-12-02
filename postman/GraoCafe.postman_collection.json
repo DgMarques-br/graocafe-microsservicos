@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "9f78ee76-b82b-42ea-ba31-cf2f814b09ff",
+    "_postman_id": "db074c19-9794-4d87-bea8-07a6da8135b7",
     "name": "Grão Café — Microsserviços",
     "description": "Testa gateway, cardápio (servico-a), pedidos (servico-b), o ciclo de vida do cookie `graocafe_session` e a resiliência.\n\n**Como usar**\n1. Importe esta coleção e os dois environments da pasta `postman/environments`.\n2. Selecione **Grão Café — Local** ou **Grão Café — Produção** (preencha as URLs e o `atendentePin` neste último).\n3. Rode a coleção inteira no Runner, na ordem. As pastas dependem das anteriores (`itemId`, `pedidoId`, tokens).\n\n**Cookie**: o Postman guarda o `graocafe_session` no cookie jar e o reenvia sozinho, como o navegador faz.\nPara ver a emissão no primeiro acesso, apague o cookie em *Cookies → Manage Cookies* e envie `01/1`.\n\n**Resiliência**: a pasta 04 só roda com `servicoAForaDoAr=true`; veja a descrição dela.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -12,12 +12,22 @@
       "type": "string"
     },
     {
+      "key": "itemComidaId",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "itemIndisponivelId",
       "value": "",
       "type": "string"
     },
     {
       "key": "pedidoId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pedidoRepetidoId",
       "value": "",
       "type": "string"
     },
@@ -544,6 +554,50 @@
           ]
         },
         {
+          "name": "Criar comida disponível — 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nome\": \"Pão de queijo Postman\",\n  \"descricao\": \"Criado pela coleção Postman\",\n  \"categoria\": \"COMIDA\",\n  \"preco\": 6.5,\n  \"disponivel\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Comida cadastrada', () => pm.expect(pm.response.json().categoria).to.eql('COMIDA'));",
+                  "pm.collectionVariables.set('itemComidaId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Criar item indisponível — 201",
           "request": {
             "method": "POST",
@@ -736,10 +790,10 @@
     },
     {
       "name": "03 - Pedidos (servico-b → servico-a)",
-      "description": "O servico-b confirma item, disponibilidade e preço no servico-a antes de gravar. O preço nunca vem do cliente.",
+      "description": "Um pedido tem um ou mais itens: `{\"cliente\", \"itens\": [{\"itemId\", \"quantidade\"}]}` (1 a 20 itens; quantidade de 1 a 50).\nO servico-b confirma cada item (existência, disponibilidade e preço) no servico-a antes de gravar. Se qualquer item falhar, o pedido inteiro é recusado. O preço nunca vem do cliente.",
       "item": [
         {
-          "name": "Criar pedido — 201 com preço do cardápio",
+          "name": "Criar pedido com vários itens — 201",
           "request": {
             "method": "POST",
             "header": [
@@ -760,7 +814,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 2\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 2\n    },\n    {\n      \"itemId\": \"{{itemComidaId}}\",\n      \"quantidade\": 3\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -776,13 +830,63 @@
                 "exec": [
                   "pm.test('Status 201', () => pm.response.to.have.status(201));",
                   "const p = pm.response.json();",
-                  "pm.test('Preço confirmado no servico-a', () => {",
-                  "  pm.expect(p.precoUnitario).to.eql(13);",
-                  "  pm.expect(p.total).to.eql(26);",
-                  "  pm.expect(p.nomeItem).to.eql('Cappuccino Postman');",
-                  "  pm.expect(p.criadoEm).to.be.a('string');",
+                  "pm.test('Duas linhas com preço confirmado no servico-a', () => {",
+                  "  pm.expect(p.itens).to.have.lengthOf(2);",
+                  "  pm.expect(p.itens[0]).to.include({ nomeItem: 'Cappuccino Postman', quantidade: 2, precoUnitario: 13, subtotal: 26 });",
+                  "  pm.expect(p.itens[1]).to.include({ nomeItem: 'Pão de queijo Postman', quantidade: 3, precoUnitario: 6.5, subtotal: 19.5 });",
                   "});",
+                  "pm.test('Total = soma dos subtotais', () => pm.expect(p.total).to.eql(45.5));",
+                  "pm.test('Data de criação', () => pm.expect(p.criadoEm).to.be.a('string'));",
                   "pm.collectionVariables.set('pedidoId', p.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Item repetido vira uma linha — 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 1\n    },\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const p = pm.response.json();",
+                  "pm.test('Quantidades somadas numa linha só', () => {",
+                  "  pm.expect(p.itens).to.have.lengthOf(1);",
+                  "  pm.expect(p.itens[0].quantidade).to.eql(3);",
+                  "  pm.expect(p.total).to.eql(39);",
+                  "});",
+                  "pm.collectionVariables.set('pedidoRepetidoId', p.id);"
                 ]
               }
             }
@@ -850,7 +954,7 @@
           ]
         },
         {
-          "name": "Atualizar pedido (quantidade 3)",
+          "name": "Atualizar pedido (só 3 cappuccinos)",
           "request": {
             "method": "PUT",
             "header": [
@@ -872,7 +976,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 3\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 3\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -887,14 +991,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Total recalculado', () => pm.expect(pm.response.json().total).to.eql(39));"
+                  "const p = pm.response.json();",
+                  "pm.test('Itens substituídos e total recalculado', () => {",
+                  "  pm.expect(p.itens).to.have.lengthOf(1);",
+                  "  pm.expect(p.total).to.eql(39);",
+                  "});"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Pedido de item inexistente — 422",
+          "name": "Um item inexistente recusa o pedido inteiro — 422",
           "request": {
             "method": "POST",
             "header": [
@@ -915,7 +1023,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"id-inexistente\",\n  \"quantidade\": 1\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 1\n    },\n    {\n      \"itemId\": \"id-inexistente\",\n      \"quantidade\": 1\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -936,7 +1044,7 @@
           ]
         },
         {
-          "name": "Pedido de item indisponível — 422",
+          "name": "Um item indisponível recusa o pedido inteiro — 422",
           "request": {
             "method": "POST",
             "header": [
@@ -957,7 +1065,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemIndisponivelId}}\",\n  \"quantidade\": 1\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 1\n    },\n    {\n      \"itemId\": \"{{itemIndisponivelId}}\",\n      \"quantidade\": 1\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -997,10 +1105,10 @@
                 "pedidos"
               ]
             },
-            "description": "Quantidade aceita: 1 a 50.",
+            "description": "Quantidade aceita: 1 a 50 por item.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 0\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 0\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1021,7 +1129,83 @@
           ]
         },
         {
-          "name": "Remover pedido — 204",
+          "name": "Pedido sem itens — 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recusados não foram gravados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Só os 2 pedidos válidos desta execução existem', () => {",
+                  "  const meus = pm.response.json().filter((p) => p.cliente === 'Cliente Postman');",
+                  "  const ids = meus.map((p) => p.id);",
+                  "  pm.expect(ids).to.include.members([pm.collectionVariables.get('pedidoId'), pm.collectionVariables.get('pedidoRepetidoId')]);",
+                  "  pm.expect(meus.every((p) => p.itens.every((l) => l.itemId !== pm.collectionVariables.get('itemIndisponivelId')))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir pedido — 204",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1050,9 +1234,67 @@
           ]
         },
         {
-          "name": "Buscar pedido removido — 404",
+          "name": "Excluir pedido de item repetido — 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoRepetidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoRepetidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar pedido excluído — 404",
           "request": {
             "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pedidos",
+                "{{pedidoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir pedido já excluído — 404",
+          "request": {
+            "method": "DELETE",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/pedidos/{{pedidoId}}",
@@ -1154,7 +1396,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itemId\": \"{{itemId}}\",\n  \"quantidade\": 1\n}",
+              "raw": "{\n  \"cliente\": \"Cliente Postman\",\n  \"itens\": [\n    {\n      \"itemId\": \"{{itemId}}\",\n      \"quantidade\": 1\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1278,11 +1520,11 @@
       ]
     },
     {
-      "name": "06 - Limpeza e logout",
-      "description": "Apaga os itens de teste e encerra a sessão (com rotação).",
+      "name": "06 - Exclusão de itens e logout",
+      "description": "Exclui os itens de teste do cardápio e encerra a sessão (com rotação).",
       "item": [
         {
-          "name": "Remover item — 204",
+          "name": "Excluir item (bebida) — 204",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1311,7 +1553,36 @@
           ]
         },
         {
-          "name": "Remover item indisponível — 204",
+          "name": "Excluir item (comida) — 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemComidaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemComidaId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir item indisponível — 204",
           "request": {
             "method": "DELETE",
             "header": [],
@@ -1334,6 +1605,64 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buscar item excluído — 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Excluir item já excluído — 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/itens/{{itemId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "itens",
+                "{{itemId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
                 ]
               }
             }

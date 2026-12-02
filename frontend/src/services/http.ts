@@ -39,3 +39,5 @@ export async function req<T>(path: string, init: RequestInit = {}): Promise<Resp
 
 export const post = <T>(path: string, corpo: unknown) =>
   req<T>(path, { method: 'POST', body: JSON.stringify(corpo) })
+
+export const del = (path: string) => req<null>(path, { method: 'DELETE' })

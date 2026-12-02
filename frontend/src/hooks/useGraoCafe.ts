@@ -64,5 +64,7 @@ export function useGraoCafe() {
     avisar: (msg: string) => setErro(msg),
     criarItem: (i: NovoItem) => executar(() => cardapioService.criar(i)),
     criarPedido: (p: NovoPedido) => executar(() => pedidosService.criar(p)),
+    removerItem: (id: string) => executar(() => cardapioService.remover(id)),
+    removerPedido: (id: string) => executar(() => pedidosService.remover(id)),
   }
 }

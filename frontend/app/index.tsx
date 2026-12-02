@@ -51,7 +51,7 @@ function Balcao({ atendente, onSair }: { atendente: string; onSair: () => Promis
         {/* Duas colunas no desktop, uma no celular: só layout flex, sem medir a tela em JS. */}
         <View style={st.colunas}>
           <View style={st.coluna}>
-            <CardapioPanel itens={g.itens} cache={g.cache.itens} carregando={g.carregando} onCriar={g.criarItem} onInvalido={g.avisar} />
+            <CardapioPanel itens={g.itens} cache={g.cache.itens} carregando={g.carregando} onCriar={g.criarItem} onRemover={g.removerItem} onInvalido={g.avisar} />
           </View>
           <View style={st.coluna}>
             <PedidosPanel
@@ -61,6 +61,7 @@ function Balcao({ atendente, onSair }: { atendente: string; onSair: () => Promis
               carregando={g.carregando}
               atendente={atendente}
               onCriar={g.criarPedido}
+              onRemover={g.removerPedido}
               onInvalido={g.avisar}
             />
           </View>

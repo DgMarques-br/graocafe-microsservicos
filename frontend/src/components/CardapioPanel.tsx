@@ -5,6 +5,7 @@ import { cor, fonte } from '../theme'
 import type { Categoria, Item, NovoItem } from '../types'
 import { Badge } from './Badge'
 import { Banner } from './Banner'
+import { BotaoExcluir } from './BotaoExcluir'
 import { Button } from './Button'
 import { Card } from './Card'
 import { Chip } from './Chip'
@@ -16,10 +17,11 @@ type Props = {
   cache: boolean
   carregando: boolean
   onCriar: (i: NovoItem) => Promise<boolean>
+  onRemover: (id: string) => Promise<boolean>
   onInvalido: (msg: string) => void
 }
 
-export function CardapioPanel({ itens, cache, carregando, onCriar, onInvalido }: Props) {
+export function CardapioPanel({ itens, cache, carregando, onCriar, onRemover, onInvalido }: Props) {
   const [nome, setNome] = useState('')
   const [descricao, setDescricao] = useState('')
   const [categoria, setCategoria] = useState<Categoria>('BEBIDA')
@@ -69,7 +71,10 @@ export function CardapioPanel({ itens, cache, carregando, onCriar, onInvalido }:
                   <Badge label={i.disponivel ? 'Disponível' : 'Indisponível'} tom={i.disponivel ? 'ok' : 'aviso'} />
                 </View>
               </View>
-              <Text style={st.preco}>{brl(i.preco)}</Text>
+              <View style={st.acoes}>
+                <Text style={st.preco}>{brl(i.preco)}</Text>
+                <BotaoExcluir alvo={i.nome} onConfirmar={() => onRemover(i.id)} />
+              </View>
             </View>
           ))}
         </View>
@@ -86,5 +91,6 @@ const st = StyleSheet.create({
   info: { flex: 1, minWidth: 0, gap: 6 },
   badges: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   nome: { fontFamily: fonte.corpo, fontSize: 16, fontWeight: '600', color: cor.tinta },
+  acoes: { alignItems: 'flex-end', gap: 8 },
   preco: { fontFamily: fonte.corpo, fontSize: 16, fontWeight: '700', color: cor.tinta, fontVariant: ['tabular-nums'] },
 })
