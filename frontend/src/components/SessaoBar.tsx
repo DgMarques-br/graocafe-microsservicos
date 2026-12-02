@@ -28,7 +28,7 @@ export function SessaoBar({ atendente, onSair }: Props) {
             <View style={st.ponto} aria-hidden />
             <View>
               <Text style={st.nome}>{atendente}</Text>
-              <Text style={st.cookie}>Atendente · cookie <Text style={st.mono}>graocafe_session</Text></Text>
+              <Text style={st.cookie}>Atendente</Text>
             </View>
           </View>
           <Button label="Sair" variante="contorno" carregando={saindo} labelCarregando="Saindo…" onPress={() => void sair()} />
@@ -46,5 +46,4 @@ const st = StyleSheet.create({
   ponto: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#5DD39E' },
   nome: { fontFamily: fonte.corpo, fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
   cookie: { fontFamily: fonte.corpo, fontSize: 12, color: '#CFE0D9' },
-  mono: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace' },
 })

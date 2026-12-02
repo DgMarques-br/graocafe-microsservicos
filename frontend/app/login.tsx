@@ -1,6 +1,6 @@
 import { Redirect } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { Banner } from '../src/components/Banner'
 import { Button } from '../src/components/Button'
 import { Card } from '../src/components/Card'
@@ -8,7 +8,7 @@ import { Field } from '../src/components/Field'
 import { Marca } from '../src/components/Marca'
 import { Skeleton } from '../src/components/Skeleton'
 import { useSessao } from '../src/hooks/useSessao'
-import { cor, fonte } from '../src/theme'
+import { cor } from '../src/theme'
 
 /** Login do atendente: nome + PIN do balcão (ATENDENTE_SENHA no gateway). Gira o cookie de sessão. */
 export default function Login() {
@@ -67,10 +67,6 @@ export default function Login() {
               <Button label="Entrar" carregando={enviando} labelCarregando="Entrando…" disabled={!pronto} onPress={() => void enviar()} />
             </View>
           )}
-          <Text style={st.nota}>
-            Você já navega com uma sessão de visitante (cookie <Text style={st.mono}>graocafe_session</Text>, HttpOnly).
-            Ao entrar, o gateway descarta esse token e emite outro, de atendente.
-          </Text>
         </Card>
       </View>
     </ScrollView>
@@ -84,6 +80,4 @@ const st = StyleSheet.create({
   interno: { width: '100%', maxWidth: 440 },
   conteudo: { width: '100%', maxWidth: 440, alignSelf: 'center', padding: 16, paddingTop: 32, gap: 16 },
   form: { gap: 14 },
-  nota: { fontFamily: fonte.corpo, fontSize: 13, lineHeight: 19, color: cor.suave },
-  mono: { fontFamily: 'ui-monospace, Menlo, Consolas, monospace' },
 })
