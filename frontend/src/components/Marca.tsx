@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native'
 import { cor, fonte } from '../theme'
 
 /** Selo + nome da marca (h1). Usado na faixa do topo e na tela de login. */
-export function Marca({ tag = 'Balcão · cardápio e pedidos' }: { tag?: string }) {
+export function Marca({ tag = 'Torra quentinha' }: { tag?: string }) {
   return (
     <View style={st.marca}>
       <View style={st.selo} aria-hidden>
